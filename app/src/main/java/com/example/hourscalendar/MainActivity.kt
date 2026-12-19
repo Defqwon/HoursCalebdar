@@ -34,9 +34,13 @@ import java.time.format.TextStyle as DTStyle
 import java.util.Locale
 
 private val RU = Locale("ru")
-private val Teal = Color(0xFF1F6F6B)
-private val Tint = Color(0xFFD9EFEC)
-private val Worked = Color(0xFFE8F4F2)
+private val Teal = Color(0xFF00595B)
+private val Tint = Color(0xFF5FD0D0)
+private val Worked = Color(0xFFC8FFFF)
+private val Cyan = Color(0xFF00FFFF)
+private val Ink = Color(0xFF00292B)
+private val DarkBg = Color(0xFF0B1316)
+private val Light = Color(0xFFE6FFFF)
 
 private fun fmt(x: Double): String =
     DecimalFormat("#,##0.##", DecimalFormatSymbols(RU)).format(x)
@@ -47,9 +51,9 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("hours", Context.MODE_PRIVATE)
         setContent {
             MaterialTheme(
-                colorScheme = lightColorScheme(primary = Teal, onPrimary = Color.White)
+                colorScheme = lightColorScheme(primary = Teal, onPrimary = Color.White, onSurface = Ink, onSurfaceVariant = Ink)
             ) {
-                Surface(Modifier.fillMaxSize(), color = Color(0xFFF2F5F5)) { HoursApp(prefs) }
+                Surface(Modifier.fillMaxSize(), color = DarkBg, contentColor = Ink) { HoursApp(prefs) }
             }
         }
     }
@@ -104,17 +108,17 @@ fun HoursApp(prefs: SharedPreferences) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 ym.month.getDisplayName(DTStyle.FULL_STANDALONE, RU).replaceFirstChar { it.uppercase() } + " " + ym.year,
-                fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Light, modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { ym = ym.minusMonths(1) }) { Text("‹", fontSize = 24.sp) }
-            TextButton(onClick = { ym = ym.plusMonths(1) }) { Text("›", fontSize = 24.sp) }
+            TextButton(onClick = { ym = ym.minusMonths(1) }) { Text("‹", fontSize = 24.sp, color = Light) }
+            TextButton(onClick = { ym = ym.plusMonths(1) }) { Text("›", fontSize = 24.sp, color = Light) }
         }
 
         // Calendar
-        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(8.dp)) {
+        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Cyan).padding(8.dp)) {
             Row {
                 listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
-                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, color = Color.Gray)
+                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, color = Color(0xFF1D5F61))
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -154,18 +158,18 @@ fun HoursApp(prefs: SharedPreferences) {
 
         // Result
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Teal).padding(16.dp)) {
-            Text("К выплате за период", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
-            Text(fmt(total * r - advV + extraV) + " " + cur, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Начислено: ${fmt(total * r)} $cur (${fmt(total)} ч за $days дн. × ${fmt(r)})", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Cyan).padding(16.dp)) {
+            Text("К выплате за период", color = Ink, fontSize = 14.sp)
+            Text(fmt(total * r - advV + extraV) + " " + cur, color = Ink, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Начислено: ${fmt(total * r)} $cur (${fmt(total)} ч за $days дн. × ${fmt(r)})", color = Ink, fontSize = 14.sp)
             if (advV != 0.0 || extraV != 0.0) {
-                Text("Аванс −${fmt(advV)}, доплата +${fmt(extraV)}", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
+                Text("Аванс −${fmt(advV)}, доплата +${fmt(extraV)}", color = Ink, fontSize = 14.sp)
             }
         }
 
         // Period + rate
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Cyan).padding(16.dp)) {
             Text("Период и ставка", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -230,6 +234,7 @@ fun HoursApp(prefs: SharedPreferences) {
         }
         AlertDialog(
             onDismissRequest = { selected = null },
+            containerColor = Cyan,
             title = { Text(date.dayOfMonth.toString() + " " + date.month.getDisplayName(DTStyle.FULL, RU) + " " + date.year) },
             text = {
                 Column {
