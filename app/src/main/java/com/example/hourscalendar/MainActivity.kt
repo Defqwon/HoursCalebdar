@@ -43,7 +43,7 @@ private val DarkBg = Color(0xFF0B1316)
 private val Light = Color(0xFFE6FFFF)
 
 private fun fmt(x: Double): String =
-    DecimalFormat("#,##0.##", DecimalFormatSymbols(PLN)).format(x)
+    DecimalFormat("#,##0.##", DecimalFormatSymbols("PLN")).format(x)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
