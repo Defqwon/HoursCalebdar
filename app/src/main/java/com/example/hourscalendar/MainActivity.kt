@@ -205,5 +205,4 @@ fun HoursApp(prefs: SharedPreferences) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-
-
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
