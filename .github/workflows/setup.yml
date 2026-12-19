@@ -1,5 +1,4 @@
 name: Setup and build
-# Этот файл сам создаёт все файлы проекта, собирает APK и сохраняет файлы в репозиторий.
 on:
   workflow_dispatch:
   push:
@@ -55,11 +54,11 @@ jobs:
               namespace = "com.example.hourscalendar"
               compileSdk = 34
               defaultConfig {
-                  applicationId = "com.example.hourscalendar"
+                  applicationId = "com.example.hourscalendar.v2"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 1
-                  versionName = "1.0"
+                  versionCode = 2
+                  versionName = "2.0"
               }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -82,8 +81,8 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:allowBackup="true"
-                  android:label="Мои часы"
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  android:label="Мои часы 2"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
@@ -131,9 +130,13 @@ jobs:
           import java.util.Locale
 
           private val RU = Locale("ru")
-          private val Teal = Color(0xFF1F6F6B)
-          private val Tint = Color(0xFFD9EFEC)
-          private val Worked = Color(0xFFE8F4F2)
+          private val Teal = Color(0xFF00595B)
+          private val Tint = Color(0xFF5FD0D0)
+          private val Worked = Color(0xFFC8FFFF)
+          private val Cyan = Color(0xFF00FFFF)
+          private val Ink = Color(0xFF00292B)
+          private val DarkBg = Color(0xFF0B1316)
+          private val Light = Color(0xFFE6FFFF)
 
           private fun fmt(x: Double): String =
               DecimalFormat("#,##0.##", DecimalFormatSymbols(RU)).format(x)
@@ -144,9 +147,9 @@ jobs:
                   val prefs = getSharedPreferences("hours", Context.MODE_PRIVATE)
                   setContent {
                       MaterialTheme(
-                          colorScheme = lightColorScheme(primary = Teal, onPrimary = Color.White)
+                          colorScheme = lightColorScheme(primary = Teal, onPrimary = Color.White, onSurface = Ink, onSurfaceVariant = Ink)
                       ) {
-                          Surface(Modifier.fillMaxSize(), color = Color(0xFFF2F5F5)) { HoursApp(prefs) }
+                          Surface(Modifier.fillMaxSize(), color = DarkBg, contentColor = Ink) { HoursApp(prefs) }
                       }
                   }
               }
@@ -201,17 +204,17 @@ jobs:
                   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                       Text(
                           ym.month.getDisplayName(DTStyle.FULL_STANDALONE, RU).replaceFirstChar { it.uppercase() } + " " + ym.year,
-                          fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                          fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Light, modifier = Modifier.weight(1f)
                       )
-                      TextButton(onClick = { ym = ym.minusMonths(1) }) { Text("‹", fontSize = 24.sp) }
-                      TextButton(onClick = { ym = ym.plusMonths(1) }) { Text("›", fontSize = 24.sp) }
+                      TextButton(onClick = { ym = ym.minusMonths(1) }) { Text("‹", fontSize = 24.sp, color = Light) }
+                      TextButton(onClick = { ym = ym.plusMonths(1) }) { Text("›", fontSize = 24.sp, color = Light) }
                   }
 
                   // Calendar
-                  Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(8.dp)) {
+                  Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Cyan).padding(8.dp)) {
                       Row {
                           listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
-                              Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, color = Color.Gray)
+                              Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp, color = Color(0xFF1D5F61))
                           }
                       }
                       Spacer(Modifier.height(4.dp))
@@ -251,18 +254,18 @@ jobs:
 
                   // Result
                   Spacer(Modifier.height(12.dp))
-                  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Teal).padding(16.dp)) {
-                      Text("К выплате за период", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
-                      Text(fmt(total * r - advV + extraV) + " " + cur, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-                      Text("Начислено: ${fmt(total * r)} $cur (${fmt(total)} ч за $days дн. × ${fmt(r)})", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
+                  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Cyan).padding(16.dp)) {
+                      Text("К выплате за период", color = Ink, fontSize = 14.sp)
+                      Text(fmt(total * r - advV + extraV) + " " + cur, color = Ink, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+                      Text("Начислено: ${fmt(total * r)} $cur (${fmt(total)} ч за $days дн. × ${fmt(r)})", color = Ink, fontSize = 14.sp)
                       if (advV != 0.0 || extraV != 0.0) {
-                          Text("Аванс −${fmt(advV)}, доплата +${fmt(extraV)}", color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
+                          Text("Аванс −${fmt(advV)}, доплата +${fmt(extraV)}", color = Ink, fontSize = 14.sp)
                       }
                   }
 
                   // Period + rate
                   Spacer(Modifier.height(12.dp))
-                  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(16.dp)) {
+                  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Cyan).padding(16.dp)) {
                       Text("Период и ставка", fontWeight = FontWeight.Bold)
                       Spacer(Modifier.height(8.dp))
                       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -327,6 +330,7 @@ jobs:
                   }
                   AlertDialog(
                       onDismissRequest = { selected = null },
+                      containerColor = Cyan,
                       title = { Text(date.dayOfMonth.toString() + " " + date.month.getDisplayName(DTStyle.FULL, RU) + " " + date.year) },
                       text = {
                           Column {
@@ -383,7 +387,7 @@ jobs:
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug
+          name: app-debug-v2
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Save project files to repository
         run: |
