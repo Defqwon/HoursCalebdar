@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,7 +25,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.KeyboardOptions
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.DayOfWeek
@@ -34,6 +34,7 @@ import java.time.format.TextStyle as DTStyle
 import java.util.Locale
 
 private val RU = Locale("ru")
+private val PL = Locale("pl", "PL")
 private val Teal = Color(0xFF00595B)
 private val Tint = Color(0xFF5FD0D0)
 private val Worked = Color(0xFFC8FFFF)
@@ -42,12 +43,11 @@ private val Ink = Color(0xFF00292B)
 private val DarkBg = Color(0xFF0B1316)
 private val Light = Color(0xFFE6FFFF)
 
-
 private fun fmt(x: Double): String =
     DecimalFormat(
         "#,##0.##",
-        DecimalFormatSymbols.getInstance(Locale("pl", "PL"))
-    ).format(x) + " PLN"
+        DecimalFormatSymbols.getInstance(PL)
+    ).format(x)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,7 +81,6 @@ fun HoursApp(prefs: SharedPreferences) {
         mutableStateOf(prefs.getString("to", null)?.let { LocalDate.parse(it) } ?: YearMonth.now().atEndOfMonth())
     }
     var rate by remember { mutableStateOf(prefs.getString("rate", "") ?: "") }
-    var cur by remember { mutableStateOf(prefs.getString("cur", "₽") ?: "₽") }
     var selected by remember { mutableStateOf<LocalDate?>(null) }
 
     fun setPeriod(a: LocalDate, b: LocalDate) {
@@ -164,10 +163,10 @@ fun HoursApp(prefs: SharedPreferences) {
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Cyan).padding(16.dp)) {
             Text("К выплате за период", color = Ink, fontSize = 14.sp)
-            Text(fmt(total * r - advV + extraV) + " " + cur, color = Ink, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Начислено: ${fmt(total * r)} $cur (${fmt(total)} ч за $days дн. × ${fmt(r)})", color = Ink, fontSize = 14.sp)
+            Text("${fmt(total * r - advV + extraV)} PLN", color = Ink, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Начислено: ${fmt(total * r)} PLN (${fmt(total)} ч за $days дн. × ${fmt(r)} PLN)", color = Ink, fontSize = 14.sp)
             if (advV != 0.0 || extraV != 0.0) {
-                Text("Аванс −${fmt(advV)}, доплата +${fmt(extraV)}", color = Ink, fontSize = 14.sp)
+                Text("Аванс −${fmt(advV)} PLN, доплата +${fmt(extraV)} PLN", color = Ink, fontSize = 14.sp)
             }
         }
 
@@ -199,81 +198,12 @@ fun HoursApp(prefs: SharedPreferences) {
                 }, Modifier.weight(1f)) { Text("По: " + to.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))) }
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = rate, onValueChange = { rate = it; prefs.edit().putString("rate", it).apply() },
-                    label = { Text("Ставка за час") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(2f)
-                )
-                OutlinedTextField(
-                    value = cur, onValueChange = { cur = it.take(4); prefs.edit().putString("cur", cur).apply() },
-                    label = { Text("Валюта") }, singleLine = true, modifier = Modifier.weight(1f)
-                )
-            }
+            OutlinedTextField(
+                value = rate, onValueChange = { rate = it; prefs.edit().putString("rate", it).apply() },
+                label = { Text("Ставка за час (PLN)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = adv, onValueChange = { adv = it; prefs.edit().putString("adv_$pk", it).apply() },
-                    label = { Text("Аванс") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = extra, onValueChange = { extra = it; prefs.edit().putString("extra_$pk", it).apply() },
-                    label = { Text("Доплата") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
 
-    // Day dialog
-    selected?.let { date ->
-        var text by remember(date) { mutableStateOf(hours[date.toString()]?.let { fmt(it.toDouble()).replace(" ", "").replace('\u00A0', ' ').replace(" ", "") } ?: "") }
-        fun step(d: Double) {
-            val v = (text.replace(',', '.').toDoubleOrNull() ?: 0.0) + d
-            text = DecimalFormat("0.##", DecimalFormatSymbols(RU)).format(v.coerceIn(0.0, 24.0))
-        }
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            containerColor = Cyan,
-            title = { Text(date.dayOfMonth.toString() + " " + date.month.getDisplayName(DTStyle.FULL, RU) + " " + date.year) },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = text, onValueChange = { text = it }, label = { Text("Часы") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { step(-1.0) }) { Text("−1") }
-                        TextButton(onClick = { step(-0.5) }) { Text("−0,5") }
-                        TextButton(onClick = { step(0.5) }) { Text("+0,5") }
-                        TextButton(onClick = { step(1.0) }) { Text("+1") }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val v = text.replace(',', '.').toFloatOrNull()
-                    val k = date.toString()
-                    if (v == null || v <= 0f) { hours.remove(k); prefs.edit().remove("h_$k").apply() }
-                    else { val c = v.coerceAtMost(24f); hours[k] = c; prefs.edit().putFloat("h_$k", c).apply() }
-                    selected = null
-                }) { Text("Сохранить") }
-            },
-            dismissButton = {
-                Row {
-                    if (hours.containsKey(date.toString())) {
-                        TextButton(onClick = {
-                            val k = date.toString(); hours.remove(k); prefs.edit().remove("h_$k").apply(); selected = null
-                        }) { Text("Удалить", color = Color(0xFFB3412F)) }
-                    }
-                    TextButton(onClick = { selected = null }) { Text("Отмена") }
-                }
-            }
-        )
-    }
-}
+
