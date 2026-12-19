@@ -42,8 +42,12 @@ private val Ink = Color(0xFF00292B)
 private val DarkBg = Color(0xFF0B1316)
 private val Light = Color(0xFFE6FFFF)
 
+
 private fun fmt(x: Double): String =
-    DecimalFormat("#,##0.##", DecimalFormatSymbols("PLN")).format(x)
+    DecimalFormat(
+        "#,##0.##",
+        DecimalFormatSymbols.getInstance(Locale("pl", "PL"))
+    ).format(x) + " PLN"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
