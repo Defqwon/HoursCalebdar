@@ -1,5 +1,4 @@
 name: Setup and build
-# Этот файл сам создаёт все файлы проекта, собирает APK и сохраняет файлы в репозиторий.
 on:
   workflow_dispatch:
   push:
@@ -55,11 +54,11 @@ jobs:
               namespace = "com.example.hourscalendar"
               compileSdk = 34
               defaultConfig {
-                  applicationId = "com.example.hourscalendar"
+                  applicationId = "com.example.hourscalendar.v2"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 1
-                  versionName = "1.0"
+                  versionCode = 2
+                  versionName = "2.0"
               }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -82,8 +81,8 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:allowBackup="true"
-                  android:label="Мои часы"
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  android:label="Мои часы 2"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
@@ -308,13 +307,13 @@ jobs:
                       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                           OutlinedTextField(
                               value = adv, onValueChange = { adv = it; prefs.edit().putString("adv_$pk", it).apply() },
-                              label = { Text("Аванс") }, singleLine = true,
+                              label = { Text("Аванс (вычесть)") }, singleLine = true,
                               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                               modifier = Modifier.weight(1f)
                           )
                           OutlinedTextField(
                               value = extra, onValueChange = { extra = it; prefs.edit().putString("extra_$pk", it).apply() },
-                              label = { Text("Доплата") }, singleLine = true,
+                              label = { Text("Доплата (прибавить)") }, singleLine = true,
                               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                               modifier = Modifier.weight(1f)
                           )
@@ -388,7 +387,7 @@ jobs:
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug
+          name: app-debug-v2
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Save project files to repository
         run: |
