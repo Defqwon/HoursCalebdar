@@ -43,7 +43,7 @@ private val DarkBg = Color(0xFF0B1316)
 private val Light = Color(0xFFE6FFFF)
 
 private fun fmt(x: Double): String =
-    DecimalFormat("#,##0.##", DecimalFormatSymbols(RU)).format(x)
+    DecimalFormat("#,##0.##", DecimalFormatSymbols(PLN)).format(x)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -211,13 +211,13 @@ fun HoursApp(prefs: SharedPreferences) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = adv, onValueChange = { adv = it; prefs.edit().putString("adv_$pk", it).apply() },
-                    label = { Text("Аванс (вычесть)") }, singleLine = true,
+                    label = { Text("Аванс") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = extra, onValueChange = { extra = it; prefs.edit().putString("extra_$pk", it).apply() },
-                    label = { Text("Доплата (прибавить)") }, singleLine = true,
+                    label = { Text("Доплата") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f)
                 )
