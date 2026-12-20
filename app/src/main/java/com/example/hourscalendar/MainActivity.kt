@@ -33,6 +33,7 @@ import java.time.format.TextStyle as DTStyle
 import java.time.temporal.IsoFields
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.abs
 
 private val RU = Locale("ru")
 private val PL = Locale("pl", "PL")
@@ -47,9 +48,10 @@ private val Tint = Color(0xFFAEB7C6)
 private val Worked = Color(0xFFE9EBEF)
 private val Light = Color(0xFFE8EAED)
 private val Danger = Color(0xFFB3261E)
+private val Ok = Color(0xFF2E6B3E)
 
 private val DM = DateTimeFormatter.ofPattern("dd.MM")
-private val ADJ_KEY = Regex("^(adv|extra)_\\d{4}-\\d{2}-\\d{2}$")
+private val ADJ_KEY = Regex("^(adv|extra|recv|advin)_\\d{4}-\\d{2}-\\d{2}$")
 
 private fun fmt(x: Double): String =
     DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(PL)).format(x)
@@ -83,7 +85,7 @@ fun HoursApp(prefs: SharedPreferences) {
             prefs.all.forEach { (k, v) -> if (k.startsWith("h_") && v is Float) put(k.removePrefix("h_"), v) }
         }
     }
-    // Аванс и доплата по неделям: ключи "adv_<понедельник>" и "extra_<понедельник>"
+    // Данные по неделям: ключи adv_, extra_, recv_ (получено на руки), advin_ (аванс входит в «получено») + понедельник недели
     val adj = remember {
         mutableStateMapOf<String, String>().apply {
             prefs.all.forEach { (k, v) -> if (v is String && ADJ_KEY.matches(k)) put(k, v) }
@@ -100,6 +102,9 @@ fun HoursApp(prefs: SharedPreferences) {
     fun num(s: String?): Double = s?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
     fun advOf(m: LocalDate): Double = num(adj["adv_$m"])
     fun extraOf(m: LocalDate): Double = num(adj["extra_$m"])
+    fun recvOf(m: LocalDate): Double = num(adj["recv_$m"])
+    fun advIn(m: LocalDate): Boolean = adj["advin_$m"] == "1"
+    fun store(key: String, v: String) { adj[key] = v; prefs.edit().putString(key, v).apply() }
     fun setMode(m: String) { mode = m; prefs.edit().putString("mode", m).apply() }
     fun goWeek(w: LocalDate) { weekStart = w; weeks = setOf(w); ym = YearMonth.from(w.plusDays(3)) }
     fun toggleWeek(m: LocalDate) {
@@ -127,19 +132,35 @@ fun HoursApp(prefs: SharedPreferences) {
         if (counted(d)) { total += v; days++ }
     }
 
-    // Авансы и доплаты: за неделю или сумма по всем неделям месяца (неделя относится к месяцу, где её четверг)
-    var advV = 0.0
-    var extraV = 0.0
+    // Недели, участвующие в расчёте: выбранные или все недели месяца (неделя относится к месяцу, где её четверг)
+    val calcWeeks = ArrayList<LocalDate>()
     if (monthMode) {
         var m = mondayOf(a)
         while (!m.isAfter(b)) {
-            if (YearMonth.from(m.plusDays(3)) == ym) { advV += advOf(m); extraV += extraOf(m) }
+            if (YearMonth.from(m.plusDays(3)) == ym) calcWeeks.add(m)
             m = m.plusWeeks(1)
         }
     } else {
-        weeks.forEach { advV += advOf(it); extraV += extraOf(it) }
+        calcWeeks.addAll(sortedWeeks)
+    }
+    var advV = 0.0        // все авансы
+    var advSeparate = 0.0 // авансы, которые НЕ входят в «Получено на руки» (учитываются отдельно)
+    var extraV = 0.0
+    var recvV = 0.0
+    calcWeeks.forEach { w ->
+        advV += advOf(w)
+        if (!advIn(w)) advSeparate += advOf(w)
+        extraV += extraOf(w)
+        recvV += recvOf(w)
     }
     val r = num(rate)
+    val earned = total * r
+    val dueTotal = earned + extraV              // заработано + доплата
+    val receivedTotal = recvV + advSeparate     // на руки + аванс (если он не входит в «на руки»)
+    val diff = dueTotal - receivedTotal
+    val eps = 0.005
+    val statusText = when { diff > eps -> "Мне должны"; diff < -eps -> "Переплата"; else -> "Расчёт произведён" }
+    val statusColor = when { diff > eps -> Accent; diff < -eps -> Danger; else -> Ok }
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -219,10 +240,12 @@ fun HoursApp(prefs: SharedPreferences) {
                 // Аванс и доплата этой недели прямо под её строкой
                 val advW = advOf(monday)
                 val exW = extraOf(monday)
-                if (advW != 0.0 || exW != 0.0) {
+                val recW = recvOf(monday)
+                if (advW != 0.0 || exW != 0.0 || recW != 0.0) {
                     val parts = listOfNotNull(
                         if (advW != 0.0) "Аванс −${fmt(advW)}" else null,
-                        if (exW != 0.0) "Доплата +${fmt(exW)}" else null
+                        if (exW != 0.0) "Доплата +${fmt(exW)}" else null,
+                        if (recW != 0.0) "На руки ${fmt(recW)}" else null
                     )
                     Text(
                         parts.joinToString(" · ") + " PLN",
@@ -234,31 +257,37 @@ fun HoursApp(prefs: SharedPreferences) {
             }
         }
 
-        // Итог
+        // Итог и взаиморасчёт
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg).padding(16.dp)) {
             Text(
-                if (monthMode) "К выплате за месяц: " + ym.month.getDisplayName(DTStyle.FULL_STANDALONE, RU)
+                if (monthMode) "Взаиморасчёт за месяц: " + ym.month.getDisplayName(DTStyle.FULL_STANDALONE, RU)
                 else when (weeks.size) {
                     0 -> "Выберите неделю в календаре"
-                    1 -> "К выплате за неделю ${weekText(sortedWeeks[0])}"
-                    else -> "К выплате за выбранные недели (${weeks.size})"
+                    1 -> "Взаиморасчёт за неделю ${weekText(sortedWeeks[0])}"
+                    else -> "Взаиморасчёт за выбранные недели (${weeks.size})"
                 },
                 color = Muted, fontSize = 14.sp
             )
-            Text(
-                "${fmt(total * r - advV + extraV)} PLN",
-                color = Ink, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold
-            )
-            Text(
-                "Начислено: ${fmt(total * r)} PLN (${fmt(total)} ч за $days дн. × ${fmt(r)} PLN)",
-                color = Ink, fontSize = 14.sp
-            )
-            if (advV != 0.0 || extraV != 0.0) {
+            if (monthMode || weeks.isNotEmpty()) {
+                Text(statusText, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("${fmt(abs(diff))} PLN", color = Ink, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(6.dp))
+                Text("Заработано: ${fmt(earned)} PLN (${fmt(total)} ч за $days дн. × ${fmt(r)} PLN)", color = Ink, fontSize = 14.sp)
+                if (extraV != 0.0) {
+                    Text("Доплата: +${fmt(extraV)} PLN", color = Ink, fontSize = 14.sp)
+                }
+                Text("Должны всего: ${fmt(dueTotal)} PLN", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    "Аванс −${fmt(advV)} PLN, доплата +${fmt(extraV)} PLN" + if (monthMode || weeks.size > 1) " (сумма по неделям)" else "",
-                    color = Ink, fontSize = 14.sp
+                    "Получено всего: ${fmt(receivedTotal)} PLN (на руки ${fmt(recvV)} + аванс ${fmt(advSeparate)})",
+                    color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold
                 )
+                if (advV - advSeparate > eps) {
+                    Text(
+                        "Аванс ${fmt(advV - advSeparate)} PLN уже входит в «на руки», повторно не вычитается",
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
             }
         }
 
@@ -293,28 +322,40 @@ fun HoursApp(prefs: SharedPreferences) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
-            Text("Аванс и доплата по выбранным неделям", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Аванс, доплата и получено по неделям", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             if (sortedWeeks.isEmpty()) {
                 Text("Нажмите на номер недели слева от календаря", color = Muted, fontSize = 13.sp)
             }
             sortedWeeks.forEach { w ->
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text("Неделя ${weekText(w)}", color = Muted, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = adj["adv_$w"] ?: "",
-                        onValueChange = { adj["adv_$w"] = it; prefs.edit().putString("adv_$w", it).apply() },
+                        onValueChange = { store("adv_$w", it) },
                         label = { Text("Аванс (PLN)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = adj["extra_$w"] ?: "",
-                        onValueChange = { adj["extra_$w"] = it; prefs.edit().putString("extra_$w", it).apply() },
+                        onValueChange = { store("extra_$w", it) },
                         label = { Text("Доплата (PLN)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = adj["recv_$w"] ?: "",
+                    onValueChange = { store("recv_$w", it) },
+                    label = { Text("Получено на руки (PLN)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = advIn(w), onCheckedChange = { store("advin_$w", if (it) "1" else "0") })
+                    Text("Аванс уже входит в «Получено на руки»", fontSize = 13.sp)
                 }
             }
         }
