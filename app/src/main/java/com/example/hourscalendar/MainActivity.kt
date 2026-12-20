@@ -57,12 +57,6 @@ private fun fmt(x: Double): String =
 private fun mondayOf(d: LocalDate): LocalDate =
     d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
-// Первая неделя месяца: та, у которой четверг попадает в этот месяц
-private fun firstWeekOf(ym: YearMonth): LocalDate {
-    val m = mondayOf(ym.atDay(1))
-    return if (YearMonth.from(m.plusDays(3)) == ym) m else m.plusWeeks(1)
-}
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,7 +89,8 @@ fun HoursApp(prefs: SharedPreferences) {
             prefs.all.forEach { (k, v) -> if (v is String && ADJ_KEY.matches(k)) put(k, v) }
         }
     }
-    var weekStart by remember { mutableStateOf(mondayOf(today)) }
+    var weekStart by remember { mutableStateOf(mondayOf(today)) }   // последняя выбранная неделя
+    var weeks by remember { mutableStateOf(setOf(mondayOf(today))) } // все выбранные недели
     var ym by remember { mutableStateOf(YearMonth.from(mondayOf(today).plusDays(3))) }
     var mode by remember { mutableStateOf(prefs.getString("mode", "week") ?: "week") }
     var rate by remember { mutableStateOf(prefs.getString("rate", "") ?: "") }
@@ -106,17 +101,30 @@ fun HoursApp(prefs: SharedPreferences) {
     fun advOf(m: LocalDate): Double = num(adj["adv_$m"])
     fun extraOf(m: LocalDate): Double = num(adj["extra_$m"])
     fun setMode(m: String) { mode = m; prefs.edit().putString("mode", m).apply() }
-    fun goWeek(w: LocalDate) { weekStart = w; ym = YearMonth.from(w.plusDays(3)) }
+    fun goWeek(w: LocalDate) { weekStart = w; weeks = setOf(w); ym = YearMonth.from(w.plusDays(3)) }
+    fun toggleWeek(m: LocalDate) {
+        if (m in weeks) {
+            weeks = weeks - m
+            if (weekStart == m) weekStart = weeks.maxByOrNull { it.toEpochDay() } ?: m
+        } else {
+            weeks = weeks + m
+            weekStart = m
+        }
+    }
+    fun weekText(m: LocalDate): String = m.format(DM) + "–" + m.plusDays(6).format(DM)
+    val sortedWeeks = weeks.sortedBy { it.toEpochDay() }
 
-    // Период расчёта: выбранная неделя или весь отображаемый месяц
-    val a = if (monthMode) ym.atDay(1) else weekStart
-    val b = if (monthMode) ym.atEndOfMonth() else weekStart.plusDays(6)
+    // Период расчёта: все выбранные недели или весь отображаемый месяц
+    val a = ym.atDay(1)
+    val b = ym.atEndOfMonth()
+    fun counted(d: LocalDate): Boolean =
+        if (monthMode) !d.isBefore(a) && !d.isAfter(b) else mondayOf(d) in weeks
 
     var total = 0.0
     var days = 0
     hours.forEach { (k, v) ->
         val d = LocalDate.parse(k)
-        if (!d.isBefore(a) && !d.isAfter(b)) { total += v; days++ }
+        if (counted(d)) { total += v; days++ }
     }
 
     // Авансы и доплаты: за неделю или сумма по всем неделям месяца (неделя относится к месяцу, где её четверг)
@@ -129,11 +137,9 @@ fun HoursApp(prefs: SharedPreferences) {
             m = m.plusWeeks(1)
         }
     } else {
-        advV = advOf(weekStart)
-        extraV = extraOf(weekStart)
+        weeks.forEach { advV += advOf(it); extraV += extraOf(it) }
     }
     val r = num(rate)
-    val weekLabel = weekStart.format(DM) + "–" + weekStart.plusDays(6).format(DM)
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -145,10 +151,10 @@ fun HoursApp(prefs: SharedPreferences) {
                 ym.month.getDisplayName(DTStyle.FULL_STANDALONE, RU).replaceFirstChar { it.uppercase() } + " " + ym.year,
                 fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Light, modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { ym = ym.minusMonths(1); weekStart = firstWeekOf(ym) }) {
+            TextButton(onClick = { ym = ym.minusMonths(1) }) {
                 Text("‹", fontSize = 24.sp, color = Light)
             }
-            TextButton(onClick = { ym = ym.plusMonths(1); weekStart = firstWeekOf(ym) }) {
+            TextButton(onClick = { ym = ym.plusMonths(1) }) {
                 Text("›", fontSize = 24.sp, color = Light)
             }
         }
@@ -167,13 +173,13 @@ fun HoursApp(prefs: SharedPreferences) {
             val gridStart = ym.atDay(1).minusDays(offset.toLong())
             for (row in 0 until rows) {
                 val monday = gridStart.plusWeeks(row.toLong())
-                val weekSel = monday == weekStart
+                val weekSel = monday in weeks
                 Row(Modifier.padding(vertical = 2.dp)) {
                     // Номер недели: нажмите, чтобы выбрать неделю
                     Box(
                         Modifier.width(30.dp).height(54.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (weekSel) Accent else Color.Transparent)
-                            .clickable { weekStart = monday },
+                            .clickable { toggleWeek(monday) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -189,7 +195,7 @@ fun HoursApp(prefs: SharedPreferences) {
                         } else {
                             val date = ym.atDay(day)
                             val h = hours[date.toString()]
-                            val inRange = !date.isBefore(a) && !date.isAfter(b)
+                            val inRange = counted(date)
                             val bg = when { inRange -> Tint; h != null -> Worked; else -> Color.Transparent }
                             Column(
                                 Modifier.weight(1f).height(54.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
@@ -233,7 +239,11 @@ fun HoursApp(prefs: SharedPreferences) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardBg).padding(16.dp)) {
             Text(
                 if (monthMode) "К выплате за месяц: " + ym.month.getDisplayName(DTStyle.FULL_STANDALONE, RU)
-                else "К выплате за неделю $weekLabel",
+                else when (weeks.size) {
+                    0 -> "Выберите неделю в календаре"
+                    1 -> "К выплате за неделю ${weekText(sortedWeeks[0])}"
+                    else -> "К выплате за выбранные недели (${weeks.size})"
+                },
                 color = Muted, fontSize = 14.sp
             )
             Text(
@@ -246,7 +256,7 @@ fun HoursApp(prefs: SharedPreferences) {
             )
             if (advV != 0.0 || extraV != 0.0) {
                 Text(
-                    "Аванс −${fmt(advV)} PLN, доплата +${fmt(extraV)} PLN" + if (monthMode) " (сумма по неделям)" else "",
+                    "Аванс −${fmt(advV)} PLN, доплата +${fmt(extraV)} PLN" + if (monthMode || weeks.size > 1) " (сумма по неделям)" else "",
                     color = Ink, fontSize = 14.sp
                 )
             }
@@ -283,23 +293,29 @@ fun HoursApp(prefs: SharedPreferences) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
-            Text("Аванс и доплата · неделя $weekLabel", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = adj["adv_$weekStart"] ?: "",
-                    onValueChange = { adj["adv_$weekStart"] = it; prefs.edit().putString("adv_$weekStart", it).apply() },
-                    label = { Text("Аванс (PLN)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = adj["extra_$weekStart"] ?: "",
-                    onValueChange = { adj["extra_$weekStart"] = it; prefs.edit().putString("extra_$weekStart", it).apply() },
-                    label = { Text("Доплата (PLN)") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.weight(1f)
-                )
+            Text("Аванс и доплата по выбранным неделям", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            if (sortedWeeks.isEmpty()) {
+                Text("Нажмите на номер недели слева от календаря", color = Muted, fontSize = 13.sp)
+            }
+            sortedWeeks.forEach { w ->
+                Spacer(Modifier.height(8.dp))
+                Text("Неделя ${weekText(w)}", color = Muted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = adj["adv_$w"] ?: "",
+                        onValueChange = { adj["adv_$w"] = it; prefs.edit().putString("adv_$w", it).apply() },
+                        label = { Text("Аванс (PLN)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = adj["extra_$w"] ?: "",
+                        onValueChange = { adj["extra_$w"] = it; prefs.edit().putString("extra_$w", it).apply() },
+                        label = { Text("Доплата (PLN)") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
