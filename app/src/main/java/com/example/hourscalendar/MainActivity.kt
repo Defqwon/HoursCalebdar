@@ -46,6 +46,10 @@ private val Muted = Color(0xFF505968)
 private val Accent = Color(0xFF2F4B7C)
 private val Tint = Color(0xFFAEB7C6)
 private val Worked = Color(0xFFE9EBEF)
+// Приглушённые оттенки для дней соседних месяцев
+private val TintDim = Color(0xFFBFC6D2)
+private val WorkedDim = Color(0xFFDDE0E4)
+private val MutedDay = Color(0xFF6C7686)
 private val Light = Color(0xFFE8EAED)
 private val Danger = Color(0xFFB3261E)
 private val Ok = Color(0xFF2E6B3E)
@@ -210,30 +214,30 @@ fun HoursApp(prefs: SharedPreferences) {
                         )
                     }
                     for (col in 0 until 7) {
-                        val day = row * 7 + col - offset + 1
-                        if (day < 1 || day > ym.lengthOfMonth()) {
-                            Spacer(Modifier.weight(1f).height(54.dp))
-                        } else {
-                            val date = ym.atDay(day)
-                            val h = hours[date.toString()]
-                            val inRange = counted(date)
-                            val bg = when { inRange -> Tint; h != null -> Worked; else -> Color.Transparent }
-                            Column(
-                                Modifier.weight(1f).height(54.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
-                                    .background(bg).clickable { selected = date },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    day.toString(), fontSize = 15.sp,
-                                    fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (date == today) Accent else Ink
-                                )
-                                Text(
-                                    h?.let { fmt(it.toDouble()) } ?: "", fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold, color = Accent
-                                )
-                            }
+                        val date = monday.plusDays(col.toLong())
+                        val other = YearMonth.from(date) != ym   // день соседнего месяца
+                        val h = hours[date.toString()]
+                        val inRange = counted(date)
+                        val bg = when {
+                            inRange -> if (other) TintDim else Tint
+                            h != null -> if (other) WorkedDim else Worked
+                            else -> Color.Transparent
+                        }
+                        Column(
+                            Modifier.weight(1f).height(54.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
+                                .background(bg).clickable { selected = date },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                date.dayOfMonth.toString(), fontSize = 15.sp,
+                                fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
+                                color = if (date == today) Accent else if (other) MutedDay else Ink
+                            )
+                            Text(
+                                h?.let { fmt(it.toDouble()) } ?: "", fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold, color = if (other) MutedDay else Accent
+                            )
                         }
                     }
                 }
