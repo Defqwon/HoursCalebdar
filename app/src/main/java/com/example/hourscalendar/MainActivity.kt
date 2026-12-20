@@ -53,9 +53,10 @@ private val MutedDay = Color(0xFF6C7686)
 private val Light = Color(0xFFE8EAED)
 private val Danger = Color(0xFFB3261E)
 private val Ok = Color(0xFF2E6B3E)
+private val Debt = Color(0xFF8A4B0F)
 
 private val DM = DateTimeFormatter.ofPattern("dd.MM")
-private val ADJ_KEY = Regex("^(adv|extra|recv|advin)_\\d{4}-\\d{2}-\\d{2}$")
+private val ADJ_KEY = Regex("^(adv|recv|advin)_\\d{4}-\\d{2}-\\d{2}$")
 
 private fun fmt(x: Double): String =
     DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(PL)).format(x)
@@ -89,7 +90,7 @@ fun HoursApp(prefs: SharedPreferences) {
             prefs.all.forEach { (k, v) -> if (k.startsWith("h_") && v is Float) put(k.removePrefix("h_"), v) }
         }
     }
-    // Данные по неделям: ключи adv_, extra_, recv_ (получено на руки), advin_ (аванс входит в «получено») + понедельник недели
+    // Данные по неделям: ключи adv_, recv_ (получено на руки), advin_ (аванс входит в «получено») + понедельник недели
     val adj = remember {
         mutableStateMapOf<String, String>().apply {
             prefs.all.forEach { (k, v) -> if (v is String && ADJ_KEY.matches(k)) put(k, v) }
@@ -105,7 +106,6 @@ fun HoursApp(prefs: SharedPreferences) {
 
     fun num(s: String?): Double = s?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
     fun advOf(m: LocalDate): Double = num(adj["adv_$m"])
-    fun extraOf(m: LocalDate): Double = num(adj["extra_$m"])
     fun recvOf(m: LocalDate): Double = num(adj["recv_$m"])
     fun advIn(m: LocalDate): Boolean = adj["advin_$m"] == "1"
     fun store(key: String, v: String) { adj[key] = v; prefs.edit().putString(key, v).apply() }
@@ -149,22 +149,29 @@ fun HoursApp(prefs: SharedPreferences) {
     }
     var advV = 0.0        // все авансы
     var advSeparate = 0.0 // авансы, которые НЕ входят в «Получено на руки» (учитываются отдельно)
-    var extraV = 0.0
     var recvV = 0.0
     calcWeeks.forEach { w ->
         advV += advOf(w)
         if (!advIn(w)) advSeparate += advOf(w)
-        extraV += extraOf(w)
         recvV += recvOf(w)
     }
     val r = num(rate)
     val earned = total * r
-    val dueTotal = earned + extraV              // заработано + доплата
     val receivedTotal = recvV + advSeparate     // на руки + аванс (если он не входит в «на руки»)
-    val diff = dueTotal - receivedTotal
+    val diff = earned - receivedTotal
     val eps = 0.005
-    val statusText = when { diff > eps -> "Мне должны"; diff < -eps -> "Переплата"; else -> "Расчёт произведён" }
-    val statusColor = when { diff > eps -> Accent; diff < -eps -> Danger; else -> Ok }
+    // Получено больше заработанного: без указанного аванса это «Должен» (возможно, выдано в счёт будущего заработка)
+    val noAdvance = advV <= eps
+    val statusText = when {
+        diff > eps -> "Мне должны"
+        diff < -eps -> if (noAdvance) "Должен" else "Переплата"
+        else -> "Расчёт произведён"
+    }
+    val statusColor = when {
+        diff > eps -> Accent
+        diff < -eps -> if (noAdvance) Debt else Danger
+        else -> Ok
+    }
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -243,12 +250,10 @@ fun HoursApp(prefs: SharedPreferences) {
                 }
                 // Аванс и доплата этой недели прямо под её строкой
                 val advW = advOf(monday)
-                val exW = extraOf(monday)
                 val recW = recvOf(monday)
-                if (advW != 0.0 || exW != 0.0 || recW != 0.0) {
+                if (advW != 0.0 || recW != 0.0) {
                     val parts = listOfNotNull(
                         if (advW != 0.0) "Аванс −${fmt(advW)}" else null,
-                        if (exW != 0.0) "Доплата +${fmt(exW)}" else null,
                         if (recW != 0.0) "На руки ${fmt(recW)}" else null
                     )
                     Text(
@@ -278,14 +283,16 @@ fun HoursApp(prefs: SharedPreferences) {
                 Text("${fmt(abs(diff))} PLN", color = Ink, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(6.dp))
                 Text("Заработано: ${fmt(earned)} PLN (${fmt(total)} ч за $days дн. × ${fmt(r)} PLN)", color = Ink, fontSize = 14.sp)
-                if (extraV != 0.0) {
-                    Text("Доплата: +${fmt(extraV)} PLN", color = Ink, fontSize = 14.sp)
-                }
-                Text("Должны всего: ${fmt(dueTotal)} PLN", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Получено всего: ${fmt(receivedTotal)} PLN (на руки ${fmt(recvV)} + аванс ${fmt(advSeparate)})",
                     color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold
                 )
+                if (diff < -eps && noAdvance) {
+                    Text(
+                        "Аванс не указан: деньги сверх заработанного могут быть выданы в счёт будущего заработка",
+                        color = Muted, fontSize = 12.sp
+                    )
+                }
                 if (advV - advSeparate > eps) {
                     Text(
                         "Аванс ${fmt(advV - advSeparate)} PLN уже входит в «на руки», повторно не вычитается",
@@ -326,29 +333,20 @@ fun HoursApp(prefs: SharedPreferences) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
-            Text("Аванс, доплата и получено по неделям", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("Аванс и получено по неделям", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             if (sortedWeeks.isEmpty()) {
                 Text("Нажмите на номер недели слева от календаря", color = Muted, fontSize = 13.sp)
             }
             sortedWeeks.forEach { w ->
                 Spacer(Modifier.height(10.dp))
                 Text("Неделя ${weekText(w)}", color = Muted, fontSize = 13.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = adj["adv_$w"] ?: "",
-                        onValueChange = { store("adv_$w", it) },
-                        label = { Text("Аванс (PLN)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = adj["extra_$w"] ?: "",
-                        onValueChange = { store("extra_$w", it) },
-                        label = { Text("Доплата (PLN)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                OutlinedTextField(
+                    value = adj["adv_$w"] ?: "",
+                    onValueChange = { store("adv_$w", it) },
+                    label = { Text("Аванс (PLN)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = adj["recv_$w"] ?: "",
